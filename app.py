@@ -16,6 +16,7 @@ from typing import Optional
 from urllib.parse import urlsplit, urlunsplit
 
 import cv2
+import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -161,7 +162,7 @@ class Source:
         if not cap.isOpened():
             self.status = "error: cannot open file"
             return
-        self.status = "running"
+        self.status = "opened, running model"
         idx, next_t, wall0 = -1, 0.0, time.monotonic()
         while not self.stop.is_set():
             if not cap.grab():
@@ -195,7 +196,7 @@ class Source:
                 self.stop.wait(backoff)
                 backoff = min(backoff * 2, 30.0)
                 continue
-            self.status = "running"
+            self.status = "opened, running model"
             fails = 0
             while not self.stop.is_set():
                 ok, frame = cap.read()  # keep reading so the buffer never goes stale
@@ -220,6 +221,8 @@ class Source:
         with MODEL_LOCK:
             dets, tracks, new_events = self.pipe.step(frame, t)
         self.frames += 1
+        if self.status.startswith("opened"):
+            self.status = "running"
         self.alarm = self.alarm or any(tr.alarmed for tr in tracks)
         clock = f"t={t:.0f}s" if self.kind == "file" else time.strftime("%H:%M:%S", time.localtime(t))
         status = (f"{self.label[:48]}  {clock}  #{self.frames}  dets {len(dets)}  tracks {len(tracks)}"
@@ -284,6 +287,19 @@ async def same_origin_writes(request: Request, call_next):
     if request.url.path == "/upload" and int(request.headers.get("content-length") or 0) > MAX_UPLOAD + 1024**2:
         return JSONResponse({"detail": "file exceeds 2 GB"}, status_code=413)  # before the body is spooled
     return await call_next(request)
+
+
+@app.on_event("startup")
+def _warmup():
+    # Load weights + first CUDA predict in the background so the first source isn't stalled by it.
+    def run():
+        try:
+            pipe = new_pipeline()
+            with MODEL_LOCK:
+                pipe.detect(np.zeros((720, 1280, 3), np.uint8))
+        except Exception as e:
+            print("model warmup failed:", repr(e))
+    threading.Thread(target=run, name="warmup", daemon=True).start()
 
 
 @app.on_event("shutdown")
