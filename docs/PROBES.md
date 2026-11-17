@@ -37,3 +37,6 @@ Facts: a Q3 block has ~178-180 frames over 3 h (06:00-08:59 local, -0700), spaci
 
 ## Pyro (T1)
 HF tree API lists 4 parquet files: train-00000/00001/00002-of-00003 (366,066,784 / 349,068,852 / 481,398,764 B) and val-00000-of-00001 (121,991,632 B). Total rows 12,378 (pandas+pyarrow). Sizes match API.
+
+## (d) Root cause of Q*.mp4 403 (lead check, 2026-11-17)
+HEAD on old Q mp4 shows `x-amz-storage-class: DEEP_ARCHIVE`; S3 refuses GET on Glacier Deep Archive objects without a restore (only the bucket owner can restore). rm-n-mobo-c Q4 GET results: 20261116, 20261110, 20261020, 20260915 -> 206 (no storage-class header = STANDARD); 20260701, 20260301, 20251201 -> 403 (DEEP_ARCHIVE). Usable window = roughly the last ~2-3 months only. Rule: a clip is downloadable iff HEAD has no `x-amz-storage-class: DEEP_ARCHIVE`.

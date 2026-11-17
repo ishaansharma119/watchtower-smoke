@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watchtower Smoke Console</title>
+<style>
+  :root {
+    --bg: #0e1113; --panel: #161a1d; --line: #262c31; --text: #d7dde2; --muted: #8a949c;
+    --accent: #5fb3ff; --ok: #3ccf6e; --track: #ff9a2e; --alarm: #ff3b3b; --warn: #f2c14e;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 13px/1.4 ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+    padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 14px; margin: 0; letter-spacing: .04em; text-transform: uppercase; }
+  .badge { font: 12px ui-monospace, Consolas, monospace; padding: 2px 8px; border: 1px solid var(--line); border-radius: 3px; }
+  .badge.dev { color: #1a1300; background: var(--warn); border-color: var(--warn); font-weight: 600; }
+  #sound { margin-left: auto; }
+  #banner { display: none; align-items: center; gap: 12px; padding: 10px 16px; background: var(--alarm);
+    color: #fff; font-weight: 600; }
+  #banner.on { display: flex; }
+  #banner a { color: #fff; }
+  #banner button { margin-left: auto; }
+  main { display: grid; grid-template-columns: 320px 1fr; gap: 12px; padding: 12px 16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; min-width: 0; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+  label { display: block; color: var(--muted); font-size: 12px; margin: 8px 0 3px; }
+  input, select, button { font: inherit; color: var(--text); background: #0b0d0f; border: 1px solid var(--line);
+    border-radius: 3px; padding: 5px 7px; }
+  input[type=text], input[type=number], input[type=file], select { width: 100%; }
+  input[type=checkbox] { width: auto; margin-right: 6px; }
+  .inline { display: flex; align-items: center; color: var(--text); }
+  button { cursor: pointer; background: #1f262b; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: #1b3a55; border-color: #2c5b84; margin-top: 10px; width: 100%; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hint { color: var(--muted); font-size: 11px; margin-top: 3px; }
+  #formMsg { min-height: 1.4em; margin-top: 6px; font-size: 12px; }
+  #formMsg.err { color: var(--alarm); }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin-top: 10px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border: 2px solid; margin-right: 4px; vertical-align: -1px; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 10px; }
+  .cam { border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: #000; }
+  .cam.alarm { border-color: var(--alarm); box-shadow: 0 0 0 1px var(--alarm); }
+  .cam .bar { display: flex; gap: 8px; align-items: center; padding: 4px 8px; background: var(--panel); font-size: 12px; }
+  .cam .bar .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cam .bar .st { color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+  .cam img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: contain; background: #000; }
+  .empty { color: var(--muted); padding: 24px; text-align: center; border: 1px dashed var(--line); border-radius: 4px; }
+  .log { grid-column: 1 / -1; }
+  .tablewrap { overflow-x: auto; max-height: 320px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font: 12px ui-monospace, Consolas, monospace; }
+  th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 500; }
+  tr.new td { background: #3a1416; }
+  td a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Watchtower Smoke</h1>
+  <span id="weights" class="badge">weights: loading…</span>
+  <span id="params" class="badge">params: loading…</span>
+  <button id="sound" type="button" aria-pressed="false">Enable alert sound</button>
+</header>
+
+<div id="banner" role="alert" aria-live="assertive">
+  <span id="bannerText"></span>
+  <a id="bannerSnap" href="#" target="_blank" rel="noopener">snapshot</a>
+  <button id="bannerClose" type="button">Acknowledge</button>
+</div>
+
+<main>
+  <section aria-labelledby="addH">
+    <h2 id="addH">Add source</h2>
+    <form id="srcForm">
+      <label for="kind">Source type</label>
+      <select id="kind">
+        <option value="url">Stream URL (RTSP / HTTP)</option>
+        <option value="webcam">Webcam</option>
+        <option value="file">Video file upload</option>
+      </select>
+
+      <div data-kind="url">
+        <label for="url">URL</label>
+        <input id="url" type="text" placeholder="rtsp://host/stream or http://…" autocomplete="off">
+      </div>
+      <div data-kind="webcam" hidden>
+        <label for="cam">Webcam index</label>
+        <input id="cam" type="number" min="0" max="99" value="0">
+      </div>
+      <div data-kind="file" hidden>
+        <label for="file">Video file</label>
+        <input id="file" type="file" accept=".mp4,.webm,.avi,.mov,.mkv,.ogg,.ogv">
+        <div class="hint">mp4, webm, avi, mov, mkv, ogg, ogv; max 2 GB</div>
+      </div>
+
+      <label for="interval">Process every (seconds)</label>
+      <input id="interval" type="number" min="0.05" step="0.05" value="1.0">
+
+      <label class="inline" for="tl"><input id="tl" type="checkbox">Timelapse file (HPWREN)</label>
+      <div id="tlBox" hidden>
+        <label for="tlS">Real seconds per frame</label>
+        <input id="tlS" type="number" min="1" step="1" value="60">
+        <div class="hint">Every frame is processed with t = frame × this value, shown at one frame per interval.</div>
+      </div>
+
+      <button class="primary" type="submit">Start</button>
+      <div id="formMsg" aria-live="polite"></div>
+    </form>
+    <div class="legend" aria-label="Box colour legend">
+      <span><i style="border-color:var(--ok)"></i>raw detection + conf</span>
+      <span><i style="border-color:var(--track)"></i>track</span>
+      <span><i style="border-color:var(--alarm)"></i>alarmed track</span>
+    </div>
+  </section>
+
+  <section aria-labelledby="streamsH">
+    <h2 id="streamsH">Streams</h2>
+    <div id="grid"><div class="empty">No sources. Add one on the left.</div></div>
+  </section>
+
+  <section class="log" aria-labelledby="logH">
+    <h2 id="logH">Event log <span id="evCount"></span></h2>
+    <div class="tablewrap">
+      <table>
+        <caption hidden>Smoke events, newest first</caption>
+        <thead><tr><th scope="col">Time</th><th scope="col">Source</th><th scope="col">Stream t</th>
+          <th scope="col">Conf</th><th scope="col">Box (x1 y1 x2 y2)</th><th scope="col">Track</th><th scope="col">Snapshot</th></tr></thead>
+        <tbody id="evBody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let lastSeq = 0, firstPoll = true, audio = null;
+
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail || r.status));
+  return body;
+}
+
+// header: which weights/params are actually loaded
+api('/info').then((i) => {
+  $('weights').textContent = i.weights_label;
+  $('weights').classList.toggle('dev', i.weights_dev);
+  $('params').textContent = i.params_label;
+  $('params').classList.toggle('dev', i.params_dev);
+  $('params').title = JSON.stringify(i.params);
+}).catch(() => { $('weights').textContent = 'server unreachable'; });
+
+// form
+$('kind').addEventListener('change', () => {
+  document.querySelectorAll('[data-kind]').forEach((el) => { el.hidden = el.dataset.kind !== $('kind').value; });
+});
+$('tl').addEventListener('change', () => { $('tlBox').hidden = !$('tl').checked; });
+
+$('srcForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('formMsg'); msg.className = ''; msg.textContent = 'Starting…';
+  const interval_s = parseFloat($('interval').value) || 1.0;
+  const timelapse_s = $('tl').checked ? (parseFloat($('tlS').value) || 60) : null;
+  try {
+    let res;
+    if ($('kind').value === 'file') {
+      const f = $('file').files[0];
+      if (!f) throw new Error('choose a file');
+      const fd = new FormData();
+      fd.append('file', f); fd.append('interval_s', interval_s);
+      if (timelapse_s) fd.append('timelapse_s', timelapse_s);
+      msg.textContent = 'Uploading…';
+      res = await api('/upload', { method: 'POST', body: fd });
+    } else {
+      const url = $('kind').value === 'webcam' ? 'webcam:' + parseInt($('cam').value || '0', 10) : $('url').value.trim();
+      if (!url) throw new Error('enter a URL');
+      res = await api('/sources', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, interval_s, timelapse_s }) });
+    }
+    msg.textContent = 'Started ' + res.id;
+    pollSources();
+  } catch (err) { msg.className = 'err'; msg.textContent = err.message; }
+});
+
+// stream grid: one card per source, kept stable so <img> streams don't reconnect
+const cards = new Map();
+async function pollSources() {
+  let list;
+  try { list = await api('/sources'); } catch { return; }
+  const grid = $('grid'), ids = new Set(list.map((s) => s.id));
+  for (const [id, el] of cards) if (!ids.has(id)) { el.querySelector('img').src = ''; el.remove(); cards.delete(id); }
+  for (const s of list) {
+    let el = cards.get(s.id);
+    if (!el) {
+      el = document.createElement('div'); el.className = 'cam';
+      el.innerHTML = `<div class="bar"><span class="name"></span><span class="st"></span>
+        <button type="button">Stop</button></div><img alt="">`;
+      el.querySelector('.name').textContent = s.label;
+      el.querySelector('img').alt = 'Live annotated frames from ' + s.label;
+      el.querySelector('img').src = '/stream/' + s.id;
+      el.querySelector('button').setAttribute('aria-label', 'Stop source ' + s.label);
+      el.querySelector('button').onclick = async () => {
+        try { await api('/sources/' + s.id, { method: 'DELETE' }); } catch {}
+        pollSources();
+      };
+      grid.appendChild(el); cards.set(s.id, el);
+    }
+    el.classList.toggle('alarm', s.alarm);
+    el.querySelector('.st').textContent = `${s.status} · ${s.frames} fr · ${s.events} ev`;
+  }
+  const empty = grid.querySelector('.empty');
+  if (empty) empty.hidden = list.length > 0;
+}
+
+// alerts
+$('sound').addEventListener('click', () => {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  $('sound').textContent = 'Alert sound on'; $('sound').setAttribute('aria-pressed', 'true');
+  beep();
+});
+function beep() {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.type = 'square'; o.frequency.value = 880;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.4);
+}
+$('bannerClose').addEventListener('click', () => $('banner').classList.remove('on'));
+
+function fmtT(ev) { return ev.t > 1e9 ? new Date(ev.t * 1000).toLocaleTimeString() : ev.t.toFixed(0) + ' s'; }
+
+async function pollEvents() {
+  let r;
+  try { r = await api('/events?since=' + lastSeq); } catch { return; }
+  const body = $('evBody');
+  if (r.last < lastSeq) { lastSeq = 0; body.innerHTML = ''; return; } // server restarted: refetch next poll
+  for (const ev of r.events) {
+    const tr = document.createElement('tr');
+    if (!firstPoll) tr.className = 'new';
+    tr.innerHTML = `<td>${esc(new Date(ev.wall_time * 1000).toLocaleTimeString())}</td><td>${esc(ev.source)}</td>
+      <td>${esc(fmtT(ev))}</td><td>${ev.conf.toFixed(2)}</td><td>${ev.box.map((v) => v.toFixed(3)).join(' ')}</td>
+      <td>${esc(ev.track_id)}</td><td><a href="${esc(ev.snapshot)}" target="_blank" rel="noopener">jpg</a></td>`;
+    body.prepend(tr);
+  }
+  lastSeq = r.last;
+  $('evCount').textContent = `(${body.children.length})`;
+  if (r.events.length && !firstPoll) {
+    const ev = r.events[r.events.length - 1];
+    $('bannerText').textContent = `SMOKE ALERT: ${ev.source} · conf ${ev.conf.toFixed(2)} · ${fmtT(ev)}`
+      + (r.events.length > 1 ? ` (+${r.events.length - 1} more)` : '');
+    $('bannerSnap').href = ev.snapshot;
+    $('banner').classList.add('on');
+    beep();
+  }
+  firstPoll = false;
+}
+
+pollSources(); pollEvents();
+setInterval(pollSources, 2000);
+setInterval(pollEvents, 2000);
+</script>
+</body>
+</html>

@@ -242,6 +242,8 @@ Models: H = Haiku, S = Sonnet, O = Opus.
 - T6 can run any time after T1.
 - Critical path: T1 → T2 → T3 → T5a → T5b → T5c → T8 → T9 → T10 → T12 → T14 → T15.
 
+**API and network errors.** For any agent API error or network error: wait a few seconds and retry, with backoff. Never give up on the first failure.
+
 ## 10. Risks and fallbacks
 - **HPWREN 403 / rate limits / missing archive years.** Send a polite User-Agent (generic client name), use 1–2 concurrent connections, and back off. If Q archives are missing for a year, shift years. If the Q archive is unusable altogether, use the pre-ignition FIgLib frames of test sites (40 min × n) as the only distractor footage, with honest tags from contact sheets, and state that fog/dust coverage is reduced.
 - **cdn TLS problems.** Use cdn.hpwren.ucsd.edu, not the main host. If interception breaks the chain, use truststore or the Windows store. Never disable verification.
