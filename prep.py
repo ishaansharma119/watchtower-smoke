@@ -164,6 +164,8 @@ def cmd_build_yolo(a):
                 st["train"]["images"] += 1
                 st["train"]["negatives"] += 1
             print(f"hpwren negatives: candidates={len(allf)} room={room} added={len(keep)}")
+    tr = st["train"]
+    assert tr["negatives"] <= 0.2 * tr["images"] + 1, f"train negatives {tr['negatives']}/{tr['images']} exceed 20% cap"
     # acceptance: label boxes on disk == source boxes
     for s in SPLITS:
         n = sum(1 for p in (YOLO / s / "labels").glob("*.txt") for l in p.read_text().splitlines() if l.strip())

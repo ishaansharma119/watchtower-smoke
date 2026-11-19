@@ -98,7 +98,7 @@ python fetch.py wiki | aifm | weights
 python prep.py contact-sheets             -> data/raw/sheets/*.jpg   (agent writes data/distractors.csv)
 python prep.py build-yolo                 -> data/yolo/{train,val,test}/{images,labels}, data/smoke.yaml
 python prep.py verify                     -> PASS/FAIL
-yolo detect train model=models/yolo11s.pt data=data/smoke.yaml imgsz=1024 batch=8 epochs=60 patience=15 cos_lr=True flipud=0 workers=2 project=runs/detect name=smoke
+yolo detect train model=models/yolo11s.pt data=data/smoke.yaml imgsz=1024 batch=8 epochs=60 patience=15 cos_lr=True flipud=0 workers=2 project=D:/watchtower-smoke/runs/detect name=smoke exist_ok=False
 python pipeline.py                        -> self-check OK
 python evaluate.py selfcheck
 python evaluate.py cache --split val|test -> data/cache/<split>.jsonl  (raw dets conf>=0.05 per frame, with t)
