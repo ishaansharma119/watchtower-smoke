@@ -1,4 +1,4 @@
-"""Dataset prep: split, build-yolo, verify (contact-sheets is added by a later task)."""
+"""Dataset prep: split, contact-sheets, build-yolo, verify."""
 import argparse, csv, hashlib, json, re, shutil, sys, datetime as dt
 from pathlib import Path
 
@@ -177,6 +177,50 @@ def cmd_build_yolo(a):
     print("wrote", ROOT / "data" / "smoke.yaml")
 
 
+# -------------------------------------------------------------------- contact-sheets
+def cmd_contact_sheets(a):
+    """12 evenly spaced frames per clip, 4x3 tiles 320 px wide, local-time (America/Los_Angeles) stamp from the txt epochs."""
+    import cv2, numpy as np
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo("America/Los_Angeles")
+    out = RAW / "sheets"
+    out.mkdir(parents=True, exist_ok=True)
+    n = skipped = 0
+    for mp4 in sorted((RAW / "clips").glob("*.mp4")):
+        cid, txt = mp4.stem, mp4.with_suffix(".txt")
+        if mp4.with_name(mp4.name + ".part").exists() or not txt.exists():
+            skipped += 1
+            continue
+        ep = [int(m[1]) for ln in txt.read_text().splitlines() if (m := re.search(r"(?<!\d)(\d{10})(?!\d)", ln))]
+        cap = cv2.VideoCapture(str(mp4))
+        nf = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        if nf < 12 or nf != len(ep):  # incomplete download or txt mismatch: never guess times
+            print("skip", cid, "frames", nf, "txt", len(ep))
+            skipped += 1
+            continue
+        tiles = []
+        for i in [round(k * (nf - 1) / 11) for k in range(12)]:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, i)
+            ok, fr = cap.read()
+            if not ok:
+                break
+            fr = cv2.resize(fr, (320, round(fr.shape[0] * 320 / fr.shape[1])), interpolation=cv2.INTER_AREA)
+            label = dt.datetime.fromtimestamp(ep[i], tz).strftime("%Y-%m-%d %H:%M %Z") + f" #{i}"
+            cv2.putText(fr, label, (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 3, cv2.LINE_AA)
+            cv2.putText(fr, label, (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+            tiles.append(fr)
+        cap.release()
+        if len(tiles) < 12:
+            print("skip", cid, "unreadable frames")
+            skipped += 1
+            continue
+        h_ = min(t.shape[0] for t in tiles)
+        rows = [np.hstack([t[:h_] for t in tiles[r * 4:r * 4 + 4]]) for r in range(3)]
+        cv2.imwrite(str(out / f"{cid}.jpg"), np.vstack(rows), [cv2.IMWRITE_JPEG_QUALITY, 85])
+        n += 1
+    print(f"contact sheets written={n} skipped={skipped} -> {out}")
+
+
 # -------------------------------------------------------------------- verify
 def dhash(img):
     """64-bit dHash: 9x8 grayscale, horizontal neighbour compare."""
@@ -291,6 +335,12 @@ def cmd_verify(a):
                 hte += h_
                 nte += n_
                 nfig += len(h_)
+            jp = sorted((RAW / "figlib" / q).glob("*.jpg"))  # tgz-fallback sequences have jpgs, no mp4
+            if jp:
+                h_, n_ = hash_files(jp)
+                hte += h_
+                nte += n_
+                nfig += len(h_)
         for r in drows:
             mp4 = RAW / "clips" / f"{r['clip_id']}.mp4"
             if r["split"] == "test" and r["tag"] not in EXCL_TAGS and mp4.exists():
@@ -333,6 +383,7 @@ def main():
     b = sub.add_parser("build-yolo")
     b.set_defaults(fn=cmd_build_yolo)
     b.add_argument("--hpwren-negatives", action="store_true")
+    sub.add_parser("contact-sheets").set_defaults(fn=cmd_contact_sheets)
     sub.add_parser("verify").set_defaults(fn=cmd_verify)
     a = ap.parse_args()
     a.fn(a)

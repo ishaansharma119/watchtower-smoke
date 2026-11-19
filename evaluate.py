@@ -125,12 +125,52 @@ def cooldown_count(times, cooldown):
     return n
 
 
+def parse_epochs(text):
+    """Frame times from a Q-block txt (PROBES c): first 10-digit epoch per line; 'echo ...' metadata line skipped.
+    Handles 2022 ls-style, 2023 '00001 1686834006.jpg captured ...', 2024 bare '1718456405.jpg', and fetch.py's epoch-per-line."""
+    out = []
+    for ln in text.splitlines():
+        m = None if ln.startswith("echo ") else re.search(r"(?<!\d)(\d{10})(?!\d)", ln)
+        if m:
+            out.append(int(m[1]))
+    return out
+
+
+_EPOCHS = {}
+
+
 def clip_frame_time(clip_id, idx):
-    # ponytail: frame-times txt format unknown at write time; HPWREN Q mp4 = 1 frame/min. Correct here only.
-    return idx * 60.0
+    """Real epoch of frame idx from data/raw/clips/<clip_id>.txt; None if the txt has no such frame (never guessed)."""
+    if clip_id not in _EPOCHS:
+        _EPOCHS[clip_id] = parse_epochs((DATA / "raw" / "clips" / f"{clip_id}.txt").read_text(errors="replace"))
+    ep = _EPOCHS[clip_id]
+    return float(ep[idx]) if idx < len(ep) else None
 
 
 # ---------------------------------------------------------------- data access
+def figlib_frames(seq):
+    """Yield (jpg_name, BGR) for one FIgLib sequence. On disk (fetch.py): <seq>.mp4 + frames.txt (jpg names in
+    offset order; mp4 frame i <-> name i, count checked), or, for tgz-fallback sequences, the jpgs themselves."""
+    import cv2
+    d = DATA / "raw" / "figlib" / seq
+    names = (d / "frames.txt").read_text().split() if (d / "frames.txt").exists() else []
+    mp4 = next(iter(sorted(d.glob("*.mp4"))), None)
+    if mp4 and names:
+        cap = cv2.VideoCapture(str(mp4))
+        assert int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) == len(names), f"{seq}: mp4 frames != frames.txt"
+        for nm in names:
+            ok, img = cap.read()
+            if not ok:
+                break
+            yield nm, img
+        cap.release()
+    else:
+        for p in sorted(d.glob("*.jpg")):
+            img = cv2.imread(str(p))
+            if img is not None:
+                yield p.name, img
+
+
 def load_cache(split):
     src = {}
     for line in open(CACHE / f"{split}.jsonl", encoding="utf-8"):
@@ -224,13 +264,11 @@ def cmd_cache(a):
 
     with open(CACHE / f"{a.split}.jsonl", "w", encoding="utf-8") as f:
         for seq in split_seqs(a.split):
-            files = sorted((DATA / "raw" / "figlib" / seq).glob("*.jpg"))
-            print(f"figlib {seq}: {len(files)} frames", flush=True)
-            for p in files:
-                m = FIG_RE.search(p.name)
-                img = cv2.imread(str(p))
-                if m and img is not None:
-                    put(f, seq, "figlib", float(m[1]), int(m[2]), img)
+            n = 0
+            for name, img in figlib_frames(seq):
+                m = FIG_RE.search(name)
+                put(f, seq, "figlib", float(m[1]), int(m[2]), img); n += 1
+            print(f"figlib {seq}: {n} frames", flush=True)
         for cid, r in sorted(tags.items()):
             if r["split"] != a.split or r["tag"] in EXCLUDED_TAGS:
                 continue
@@ -243,7 +281,12 @@ def cmd_cache(a):
                 ok, img = cap.read()
                 if not ok:
                     break
-                put(f, cid, "clip", clip_frame_time(cid, i), None, img); i += 1
+                t = clip_frame_time(cid, i)
+                if t is None:
+                    print(f"WARN {cid}: frame {i} has no time in txt; skipped", file=sys.stderr)
+                else:
+                    put(f, cid, "clip", t, None, img)
+                i += 1
         if a.split == "test":  # Wikimedia phone clips: test only, 1.0 s intervals
             for w in sorted((DATA / "raw" / "wiki").glob("*")):
                 if w.suffix.lower() not in VIDEO_EXT:
@@ -432,14 +475,12 @@ def cmd_test(a):
 def cmd_latency(a):
     import cv2
     pipe = _detector(a.weights)
-    files = []
-    for seq in split_seqs("test"):
-        files += sorted((DATA / "raw" / "figlib" / seq).glob("*.jpg"))
-    files = files[::max(1, len(files) // 500)][:500]
+    imgs = [im for seq in split_seqs("test") for _, im in figlib_frames(seq)]
+    imgs = imgs[::max(1, len(imgs) // 500)][:500]
     ms = []
-    for i, p in enumerate(files[:20] + files):  # first 20 are warmup (repeated afterwards, only the 500 are timed)
+    for i, im in enumerate(imgs[:20] + imgs):  # first 20 are warmup (repeated afterwards, only the 500 are timed)
         t0 = time.perf_counter()
-        pipe.detect(cv2.imread(str(p)))
+        pipe.detect(im)
         if i >= 20:
             ms.append((time.perf_counter() - t0) * 1000)
     dev = "cpu"
@@ -456,6 +497,12 @@ def cmd_latency(a):
 
 # ---------------------------------------------------------------- selfcheck
 def cmd_selfcheck(_=None):
+    # txt parser: the three real formats + epoch-per-line
+    assert parse_epochs("-rw-r--r-- 1 hpwren hpwren 251291 Jun 15 06:00 /x/large/20220615/Q3/1655298003.jpg") == [1655298003]
+    assert parse_epochs("echo Metadata: title=x timestamp=20230615:0600-0859:Q3 > /a/20230615_x_Q3.txt\n"
+                        "00001 1686834006.jpg captured 20230615_060006-0700\n"
+                        "00002 1686834066.jpg captured 20230615_060106-0700") == [1686834006, 1686834066]
+    assert parse_epochs("1718456405.jpg\n1718456466.jpg\n1718456526\n") == [1718456405, 1718456466, 1718456526]
     # FA/h: 2 events over 4 one-hour clips = 0.5/h; a 2 h hole (> gap) is excluded from hours
     clip = [i * 60.0 for i in range(61)]
     assert abs(hours(clip) - 1.0) < 1e-9
