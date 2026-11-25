@@ -1,0 +1,25 @@
+{
+  "det_conf": 0.5,
+  "iou_match": 0.1,
+  "window_s": 600,
+  "min_age_s": 180,
+  "min_hits": 3,
+  "hit_ratio": 0.67,
+  "max_area": 0.25,
+  "max_drift": 0.05,
+  "ttl_s": 900,
+  "cooldown_s": 1800,
+  "frame_conf": 0.05,
+  "tune_info": {
+    "grid": 324,
+    "constraint_met": false,
+    "val_fa_per_h": 0.08998380291547527,
+    "val_events": 5,
+    "val_hours": 55.56555555555552,
+    "val_det_rate_30min": 0.5232558139534884,
+    "val_n_sequences": 86,
+    "val_median_latency_min": 7.983333333333333,
+    "frame_conf_val_f1": 0.7031392471017324,
+    "frame_conf_val_n_frames": 6777
+  }
+}

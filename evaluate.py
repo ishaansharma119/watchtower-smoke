@@ -475,8 +475,13 @@ def cmd_test(a):
 def cmd_latency(a):
     import cv2
     pipe = _detector(a.weights)
-    imgs = [im for seq in split_seqs("test") for _, im in figlib_frames(seq)]
-    imgs = imgs[::max(1, len(imgs) // 500)][:500]
+    # keep ~500 frames only: every 21st of ~10.6k (holding all decoded frames needs ~100 GB)
+    imgs, k = [], 0
+    for seq in split_seqs("test"):
+        for _, im in figlib_frames(seq):
+            if k % 21 == 0 and len(imgs) < 500:
+                imgs.append(im)
+            k += 1
     ms = []
     for i, im in enumerate(imgs[:20] + imgs):  # first 20 are warmup (repeated afterwards, only the 500 are timed)
         t0 = time.perf_counter()

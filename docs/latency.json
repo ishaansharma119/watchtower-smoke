@@ -1,0 +1,8 @@
+{
+  "n": 500,
+  "warmup": 20,
+  "imgsz": 1024,
+  "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "p50_ms": 24.35009999317117,
+  "p95_ms": 36.73802499106387
+}

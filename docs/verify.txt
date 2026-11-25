@@ -1,0 +1,13 @@
+NOTE: AIFM not present/used; AIFM checks cover 0 images
+[PASS] 1 site sets disjoint, items in their site's split (distractor clips checked: 62)
+[PASS] 2 pyro camera keys disjoint {'test': 29, 'train': 142, 'val': 42}
+pyro partners: ['adf', 'biobio', 'engie', 'force-06', 'maule', 'ohiggins', 'sdis-07', 'sdis-12', 'sdis-77', 'sis-67']
+[PASS] 3 no pyro partner is an HPWREN site/org []
+[PASS] 4 distractor clips outside +-2d of same-site FIgLib fires []
+[PASS] 5 dHash (<=3) train/val vs test (train/val=10348 test=13232: pyro=1942 figlib frames=10664 distractor frames=626; pairs=0)
+6 counts per split:
+   train: sites=20 figlib_seqs=308 pyro_cameras=142 yolo_images=8270 boxes=8028 negatives=1137 distractor_clips=0
+   val: sites=6 figlib_seqs=86 pyro_cameras=42 yolo_images=2078 boxes=2017 negatives=259 distractor_clips=0
+   test: sites=16 figlib_seqs=134 pyro_cameras=29 yolo_images=1942 boxes=1982 negatives=225 distractor_clips=62
+   figlib sequence dirs present on disk: {'train': 0, 'val': 86, 'test': 134}
+RESULT: PASS
