@@ -4,6 +4,7 @@ Run:  uvicorn app:app --host 127.0.0.1 --port 8000
 Env:  WT_WEIGHTS (default models/watchtower_yolo11s.pt, dev fallback models/yolo11s.pt)
       WT_PARAMS  (default models/params.json, fallback Params() defaults)
 """
+import collections
 import copy
 import json
 import os
@@ -37,6 +38,14 @@ ALLOWED_EXT = {".mp4", ".webm", ".avi", ".mov", ".mkv", ".ogg", ".ogv"}
 MAX_UPLOAD = 2 * 1024**3
 FILE_ROOTS = (UPLOAD_DIR, ROOT / "data")  # local paths accepted by POST /sources
 STREAM_W = 960  # MJPEG output width
+# One-click demo: held-out test clips (fire + two distractors), HPWREN timelapse = 60 s per frame.
+DEMOS = [
+    ("data/raw/figlib/20170520_FIRE_pi-w-mobo-c/20170520_FIRE_pi-w-mobo-c.mp4",
+     "fire|Real wildfire - test camera pi-w (2017)|smoke alarm after plume appears"),
+    ("data/raw/clips/hp-e-mobo-c_20261011_Q4.mp4", "fog|Fog bank - test camera hp-e (no fire)|no alarm, fog is a distractor"),
+    ("data/raw/clips/dwpgm-w-mobo-c_20260901_Q6.mp4",
+     "glare|Sunset glare - test camera dwpgm-w (no fire)|no alarm, glare is a distractor"),
+]
 
 
 def _resolve_weights():
@@ -129,6 +138,8 @@ class Source:
         self.alarm = False
         self.jpeg = None
         self.version = 0
+        self.conf_hist = collections.deque(maxlen=120)  # top detection conf per processed frame, for the UI sparkline
+        self.first_alarm_t = None
         self.cond = threading.Condition()
         self.stop = threading.Event()
         self.pipe = new_pipeline()
@@ -138,7 +149,8 @@ class Source:
     def info(self):
         return {"id": self.id, "label": self.label, "kind": self.kind, "status": self.status,
                 "frames": self.frames, "events": self.n_events, "alarm": self.alarm,
-                "interval_s": self.interval_s, "timelapse_s": self.timelapse_s}
+                "interval_s": self.interval_s, "timelapse_s": self.timelapse_s,
+                "conf": list(self.conf_hist), "first_alarm_t": self.first_alarm_t}
 
     def _open(self):
         if self.kind == "webcam":
@@ -221,11 +233,13 @@ class Source:
         with MODEL_LOCK:
             dets, tracks, new_events = self.pipe.step(frame, t)
         self.frames += 1
+        self.conf_hist.append(round(max((float(d[4]) for d in dets), default=0.0), 3))
         if self.status.startswith("opened"):
             self.status = "running"
         self.alarm = self.alarm or any(tr.alarmed for tr in tracks)
         clock = f"t={t:.0f}s" if self.kind == "file" else time.strftime("%H:%M:%S", time.localtime(t))
-        status = (f"{self.label[:48]}  {clock}  #{self.frames}  dets {len(dets)}  tracks {len(tracks)}"
+        name = self.label.split("|")[1] if self.label.count("|") >= 2 else self.label  # "kind|title|expect" labels
+        status = (f"{name[:48]}  {clock}  #{self.frames}  dets {len(dets)}  tracks {len(tracks)}"
                   + ("  ALARM" if self.alarm else "") + ("  [DEV weights]" if WEIGHTS_DEV else ""))
         img = draw(frame, dets, tracks, status, self.alarm)
         ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
@@ -241,6 +255,8 @@ class Source:
 
     def _record(self, ev, jpeg):
         self.n_events += 1
+        if self.first_alarm_t is None:
+            self.first_alarm_t = float(ev.t)
         with EVENTS_LOCK:
             seq = len(EVENTS) + 1
             snap = f"{self.id}_{seq:06d}.jpg"
@@ -312,6 +328,7 @@ class SourceIn(BaseModel):
     url: str = Field(..., max_length=2048)
     interval_s: float = Field(1.0, gt=0, le=3600)
     timelapse_s: Optional[float] = Field(None, gt=0, le=86400)
+    label: Optional[str] = Field(None, max_length=120)
 
 
 def check_url(url):
@@ -336,8 +353,14 @@ def info():
 
 @app.post("/sources")
 def post_source(body: SourceIn):
-    src = add_source(check_url(body.url.strip()), body.interval_s, body.timelapse_s)
+    src = add_source(check_url(body.url.strip()), body.interval_s, body.timelapse_s, body.label)
     return {"id": src.id}
+
+
+@app.post("/demos")
+def load_demos():
+    ids = [add_source(check_url(str(ROOT / p)), 0.5, 60.0, label).id for p, label in DEMOS if (ROOT / p).is_file()]
+    return {"ids": ids}
 
 
 @app.post("/upload")

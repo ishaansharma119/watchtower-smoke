@@ -3,140 +3,325 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Watchtower Smoke Console</title>
-<link rel="icon" href="data:,">
+<title>Watchtower · Wildfire Smoke Console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3c2 5 7 8 7 15a7 7 0 0 1-14 0c0-4 2-6 3-8 1 3 2 4 4 4-1-4-1-7 0-11z' fill='%23ff7a1a'/%3E%3C/svg%3E">
 <style>
   :root {
-    --bg: #0e1113; --panel: #161a1d; --line: #262c31; --text: #d7dde2; --muted: #8a949c;
-    --accent: #5fb3ff; --ok: #3ccf6e; --track: #ff9a2e; --alarm: #ff3b3b; --warn: #f2c14e;
+    --bg: #0a0e13; --bg2: #0f141b; --panel: #121821; --panel2: #18202b; --line: #232d3a; --line2: #2e3a4a;
+    --text: #e6ebf1; --muted: #8b97a6; --dim: #5f6b7a;
+    --ember: #ff7a1a; --ember2: #ffb347; --emberbg: rgba(255,122,26,.12);
+    --det: #22c55e; --track: #ff9a2e; --alarm: #ff3b3b; --ok: #4ade80; --info: #60a5fa; --warn: #f2c14e;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-    font: 13px/1.4 ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif; }
-  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
-    padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
-  header h1 { font-size: 14px; margin: 0; letter-spacing: .04em; text-transform: uppercase; }
-  .badge { font: 12px ui-monospace, Consolas, monospace; padding: 2px 8px; border: 1px solid var(--line); border-radius: 3px; }
-  .badge.dev { color: #1a1300; background: var(--warn); border-color: var(--warn); font-weight: 600; }
-  #sound { margin-left: auto; }
-  #banner { display: none; align-items: center; gap: 12px; padding: 10px 16px; background: var(--alarm);
-    color: #fff; font-weight: 600; }
+  body { margin: 0; color: var(--text); min-height: 100vh;
+    background: radial-gradient(1200px 500px at 85% -10%, rgba(255,122,26,.10), transparent 60%),
+                radial-gradient(900px 400px at -10% 0%, rgba(96,165,250,.06), transparent 60%), var(--bg);
+    font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+
+  /* header */
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 14px 24px;
+    border-bottom: 1px solid var(--line); background: rgba(10,14,19,.8); backdrop-filter: blur(8px);
+    position: sticky; top: 0; z-index: 5; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand svg { width: 34px; height: 34px; flex: none; }
+  .brand h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: .01em; }
+  .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; align-items: center; }
+  .badge { font-size: 12px; padding: 4px 10px; border: 1px solid var(--line2); border-radius: 999px; color: var(--muted);
+    background: var(--panel); white-space: nowrap; }
+  .badge b { color: var(--text); font-weight: 600; }
+  .badge.dev { color: #1a1300; background: var(--warn); border-color: var(--warn); }
+  .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px;
+    box-shadow: 0 0 0 3px rgba(74,222,128,.18); vertical-align: 0; }
+
+  /* alarm banner */
+  #banner { display: none; align-items: center; gap: 14px; padding: 12px 24px; color: #fff; font-weight: 600;
+    background: linear-gradient(90deg, #b91c1c, #ef4444); border-bottom: 1px solid #7f1d1d; }
   #banner.on { display: flex; }
   #banner a { color: #fff; }
-  #banner button { margin-left: auto; }
-  main { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 12px; padding: 12px 16px; }
-  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; min-width: 0; }
-  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
-  label { display: block; color: var(--muted); font-size: 12px; margin: 8px 0 3px; }
-  input, select, button { font: inherit; color: var(--text); background: #0b0d0f; border: 1px solid var(--line);
-    border-radius: 3px; padding: 5px 7px; }
+  #banner button { margin-left: auto; background: rgba(0,0,0,.25); border-color: rgba(255,255,255,.4); color: #fff; }
+
+  /* hero: ridge-line silhouette with lookout tower */
+  .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, #120d0b 0%, #1d1009 55%, #2a140a 100%); }
+  .hero svg.ridge { position: absolute; inset: auto 0 0 0; width: 100%; height: 150px; display: block; }
+  .hero .in { position: relative; max-width: 1600px; margin: 0 auto; padding: 34px 24px 110px; }
+  .hero .eyebrow { font-size: 11.5px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--ember2); }
+  .hero h2.big { all: unset; display: block; margin: 6px 0 6px; font-size: clamp(30px, 4vw, 46px); font-weight: 750;
+    letter-spacing: -.02em; line-height: 1.05;
+    background: linear-gradient(90deg, #fff 0%, #ffd9b0 45%, var(--ember) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hero p.lede { margin: 0; max-width: 620px; color: #c9b8a8; font-size: 15px; }
+  .ember { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: var(--ember2);
+    box-shadow: 0 0 6px 2px rgba(255,140,40,.7); opacity: 0; animation: rise linear infinite; }
+  @keyframes rise { 0% { transform: translate(0,0); opacity: 0; } 10% { opacity: .9; }
+    100% { transform: translate(var(--dx), -170px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .ember { animation: none; opacity: .55; } }
+
+  /* metric accents */
+  .metric { position: relative; overflow: hidden; }
+  .metric::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--acc, var(--ember)); }
+  .metric .k { display: flex; gap: 6px; align-items: center; }
+  .metric .ico { font-size: 13px; }
+  .metric .bars { display: grid; gap: 4px; margin-top: 8px; font-size: 10.5px; color: var(--dim); }
+  .metric .bars div { display: grid; grid-template-columns: 70px 1fr; gap: 6px; align-items: center; }
+  .metric .bars i { display: block; height: 6px; border-radius: 3px; }
+
+  /* camera HUD */
+  .cam .view::before, .cam .view::after { content: ""; position: absolute; width: 18px; height: 18px; pointer-events: none;
+    border: 2px solid rgba(255,179,71,.75); z-index: 1; }
+  .cam .view::before { left: 8px; bottom: 8px; border-right: 0; border-top: 0; }
+  .cam .view::after { right: 8px; bottom: 8px; border-left: 0; border-top: 0; }
+  .cam .rec { position: absolute; left: 10px; top: 34px; font-size: 11px; font-weight: 700; letter-spacing: .08em; color: #fff;
+    background: rgba(10,14,19,.7); border: 1px solid var(--line2); border-radius: 6px; padding: 3px 8px; }
+  .cam .rec::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ef4444;
+    margin-right: 6px; vertical-align: 0; animation: blink 1.4s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .cam .scan { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .cam .scan::after { content: ""; position: absolute; left: 0; right: 0; height: 60px; top: -60px;
+    background: linear-gradient(180deg, transparent, rgba(255,160,60,.10), transparent); animation: sweep 4s linear infinite; }
+  @keyframes sweep { to { top: 100%; } }
+  @media (prefers-reduced-motion: reduce) { .cam .scan::after, .cam .rec::before { animation: none; } }
+  .cam.fire-kind { border-top: 3px solid var(--ember); }
+  .cam.fog-kind, .cam.cloud-kind { border-top: 3px solid #94a3b8; }
+  .cam.glare-kind { border-top: 3px solid #facc15; }
+
+  .wrap { max-width: 1600px; margin: 0 auto; padding: 20px 24px 40px; display: grid; gap: 18px; }
+
+  /* metrics strip */
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .metric { background: linear-gradient(180deg, var(--panel2), var(--panel)); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; }
+  .metric .v { font-size: 22px; font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .metric .v small { font-size: 13px; color: var(--muted); font-weight: 500; margin-left: 3px; }
+  .metric .k { font-size: 12px; color: var(--muted); }
+  .metrics-note { font-size: 12px; color: var(--dim); margin: -6px 2px 0; }
+
+  /* how it works */
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .step { display: flex; gap: 12px; align-items: flex-start; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; }
+  .swatch { flex: none; width: 34px; height: 24px; border-radius: 4px; border: 2px solid; margin-top: 2px; }
+  .step h3 { margin: 0; font-size: 14px; font-weight: 600; }
+  .step h3 span { color: var(--dim); font-weight: 500; margin-right: 6px; }
+  .step p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+
+  .layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 12px; font-weight: 600;
+    display: flex; align-items: center; gap: 8px; }
+  h2 .count { color: var(--text); background: var(--panel2); border: 1px solid var(--line2); border-radius: 999px;
+    padding: 0 8px; font-size: 11px; letter-spacing: 0; }
+
+  /* form */
+  label { display: block; color: var(--muted); font-size: 12px; margin: 12px 0 4px; }
+  input, select, button { font: inherit; font-size: 13px; color: var(--text); background: var(--bg2); border: 1px solid var(--line2);
+    border-radius: 8px; padding: 7px 10px; }
   input[type=text], input[type=number], input[type=file], select { width: 100%; }
-  input[type=checkbox] { width: auto; margin-right: 6px; }
-  .inline { display: flex; align-items: center; color: var(--text); }
-  button { cursor: pointer; background: #1f262b; }
-  button:hover { border-color: var(--accent); }
-  button.primary { background: #1b3a55; border-color: #2c5b84; margin-top: 10px; width: 100%; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .hint { color: var(--muted); font-size: 11px; margin-top: 3px; }
-  #formMsg { min-height: 1.4em; margin-top: 6px; font-size: 12px; }
+  input[type=checkbox] { width: auto; margin-right: 8px; accent-color: var(--ember); }
+  .inline { display: flex; align-items: center; color: var(--text); margin-top: 14px; }
+  button { cursor: pointer; background: var(--panel2); transition: border-color .15s, background .15s; }
+  button:hover { border-color: var(--ember); }
+  button.primary { margin-top: 16px; width: 100%; font-weight: 600; color: #1a0d00; border: 0;
+    background: linear-gradient(180deg, var(--ember2), var(--ember)); padding: 9px; }
+  button.primary:hover { filter: brightness(1.06); }
+  :focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+  .hint { color: var(--dim); font-size: 11.5px; margin-top: 4px; }
+  #formMsg { min-height: 1.4em; margin-top: 8px; font-size: 12px; color: var(--muted); }
   #formMsg.err { color: var(--alarm); }
-  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin-top: 10px; }
-  .legend i { display: inline-block; width: 10px; height: 10px; border: 2px solid; margin-right: 4px; vertical-align: -1px; }
-  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 10px; }
-  .cam { border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: #000; }
-  .cam.alarm { border-color: var(--alarm); box-shadow: 0 0 0 1px var(--alarm); }
-  .cam .bar { display: flex; gap: 8px; align-items: center; padding: 4px 8px; background: var(--panel); font-size: 12px; }
-  .cam .bar .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cam .bar .st { color: var(--muted); font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+
+  /* stream cards */
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 14px; }
+  .cam { border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; background: var(--bg2);
+    transition: border-color .2s, box-shadow .2s; }
+  .cam.alarm { border-color: var(--alarm); box-shadow: 0 0 0 1px var(--alarm), 0 0 28px rgba(255,59,59,.25); }
+  .cam .head { display: flex; align-items: center; gap: 10px; padding: 10px 12px 6px; }
+  .chip { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px;
+    border-radius: 6px; border: 1px solid; white-space: nowrap; }
+  .chip.fire  { color: #ffb37a; background: rgba(255,122,26,.14); border-color: rgba(255,122,26,.45); }
+  .chip.fog, .chip.cloud { color: #b9c7d8; background: rgba(148,163,184,.12); border-color: rgba(148,163,184,.4); }
+  .chip.glare { color: #fde68a; background: rgba(250,204,21,.12); border-color: rgba(250,204,21,.4); }
+  .chip.clear, .chip.live, .chip.file, .chip.stream, .chip.webcam { color: #a5c8ff; background: rgba(96,165,250,.12); border-color: rgba(96,165,250,.4); }
+  .cam .title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cam .head button { padding: 4px 10px; font-size: 12px; }
+  .cam .expect { padding: 0 12px 10px; font-size: 12.5px; color: var(--muted); }
+  .cam .expect b { color: var(--text); font-weight: 600; }
+  .cam .view { position: relative; background: #000; }
   .cam img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: contain; background: #000; }
-  .empty { color: var(--muted); padding: 24px; text-align: center; border: 1px dashed var(--line); border-radius: 4px; }
-  .log { grid-column: 1 / -1; }
-  .tablewrap { overflow-x: auto; max-height: 320px; overflow-y: auto; }
-  table { width: 100%; border-collapse: collapse; font: 12px ui-monospace, Consolas, monospace; }
-  th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 500; }
-  tr.new td { background: #3a1416; }
-  td a { color: var(--accent); }
+  .cam .flag { position: absolute; top: 34px; right: 10px; font-size: 12px; font-weight: 700; letter-spacing: .05em;
+    padding: 4px 10px; border-radius: 6px; background: rgba(10,14,19,.75); border: 1px solid var(--line2); color: var(--ok); }
+  .cam.alarm .flag { background: var(--alarm); border-color: var(--alarm); color: #fff; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(255,59,59,.0), 0 0 18px rgba(255,59,59,.7); } }
+  @media (prefers-reduced-motion: reduce) { .cam.alarm .flag { animation: none; } }
+  .cam .stats { display: flex; gap: 16px; flex-wrap: wrap; padding: 8px 12px; font-size: 12px; color: var(--muted);
+    border-top: 1px solid var(--line); }
+  .cam .stats b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .cam .stats .st { margin-left: auto; color: var(--dim); }
+  .spark { display: block; width: 100%; height: 46px; background: linear-gradient(180deg, #0d1218, #0a0e13);
+    border-top: 1px solid var(--line); }
+  .sparkcap { display: flex; justify-content: space-between; padding: 4px 12px 0; font-size: 11px; color: var(--dim);
+    background: #0d1218; border-top: 1px solid var(--line); }
+  .sparkcap b { color: var(--muted); font-weight: 600; }
+  .caught { display: none; position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 2;
+    font-size: 13px; font-weight: 700; color: #fff; padding: 6px 14px; border-radius: 999px;
+    background: rgba(185,28,28,.92); box-shadow: 0 6px 24px rgba(255,59,59,.45); white-space: nowrap; }
+  .cam.alarm .caught { display: block; }
+  .cam.done-ok .flag { color: #a5f3c4; border-color: rgba(74,222,128,.5); }
+  .demo-btn { width: 100%; margin-bottom: 6px; padding: 10px; font-weight: 600; color: var(--ember2);
+    background: var(--emberbg); border: 1px dashed rgba(255,122,26,.55); }
+  .demo-btn:hover { background: rgba(255,122,26,.2); border-style: solid; }
+  .or { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: 11px; text-transform: uppercase;
+    letter-spacing: .1em; margin: 12px 0 2px; }
+  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line2); }
+  .empty .demo-btn { width: auto; margin-top: 14px; padding: 10px 18px; }
+  .empty { color: var(--muted); padding: 40px 24px; text-align: center; border: 1px dashed var(--line2); border-radius: 12px; }
+
+  /* event log */
+  .tablewrap { overflow: auto; max-height: 340px; border: 1px solid var(--line); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--panel2); color: var(--muted); font-weight: 600; font-size: 11.5px;
+    text-transform: uppercase; letter-spacing: .05em; }
+  td { font-variant-numeric: tabular-nums; }
+  tr.new td { background: rgba(255,59,59,.12); }
+  td a { color: var(--ember2); }
+  .noev td { color: var(--dim); text-align: center; padding: 20px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Watchtower Smoke</h1>
-  <span id="weights" class="badge">weights: loading…</span>
-  <span id="params" class="badge">params: loading…</span>
-  <button id="sound" type="button" aria-pressed="false">Enable alert sound</button>
+  <div class="brand">
+    <svg viewBox="0 0 34 34" aria-hidden="true">
+      <rect x="0.5" y="0.5" width="33" height="33" rx="9" fill="#1a1109" stroke="#3a2412"/>
+      <path d="M17 6c1.6 4 5.6 6.4 5.6 12a5.6 5.6 0 0 1-11.2 0c0-3.2 1.6-4.8 2.4-6.4.8 2.4 1.6 3.2 3.2 3.2-.8-3.2-.8-5.6 0-8.8z" fill="#ff7a1a"/>
+      <path d="M17 17c.8 1.6 2.4 2.4 2.4 4.4a2.4 2.4 0 0 1-4.8 0c0-1.2.8-2 1.2-2.8.4.8.8 1.2 1.2 1.2z" fill="#ffd08a"/>
+    </svg>
+    <div>
+      <h1>Watchtower</h1>
+      <p>Wildfire smoke early warning for fixed cameras</p>
+    </div>
+  </div>
+  <div class="badges">
+    <span class="badge"><span class="live-dot"></span><span id="srcCount">0</span> sources watching</span>
+    <span id="weights" class="badge">model: loading…</span>
+    <span id="params" class="badge">alarm rules: loading…</span>
+    <button id="sound" type="button" aria-pressed="false">🔔 Enable alert sound</button>
+  </div>
 </header>
 
 <div id="banner" role="alert" aria-live="assertive">
   <span id="bannerText"></span>
-  <a id="bannerSnap" href="#" target="_blank" rel="noopener">snapshot</a>
+  <a id="bannerSnap" href="#" target="_blank" rel="noopener">view snapshot</a>
   <button id="bannerClose" type="button">Acknowledge</button>
 </div>
 
-<main>
-  <section aria-labelledby="addH">
-    <h2 id="addH">Add source</h2>
-    <form id="srcForm">
-      <label for="kind">Source type</label>
-      <select id="kind">
-        <option value="url">Stream URL (RTSP / HTTP)</option>
-        <option value="webcam">Webcam</option>
-        <option value="file">Video file upload</option>
-      </select>
+<div class="hero" id="hero">
+  <svg class="ridge" viewBox="0 0 1600 150" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="plume" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#b9a89a" stop-opacity=".55"/><stop offset="1" stop-color="#b9a89a" stop-opacity="0"/></linearGradient></defs>
+    <path d="M1180 118 C1170 90 1200 70 1185 45 C1175 25 1200 10 1215 0 L1250 0 C1230 20 1225 40 1240 60 C1255 85 1220 100 1215 118 Z" fill="url(#plume)"/>
+    <path d="M0 110 L120 80 L220 98 L340 62 L460 92 L600 70 L720 96 L860 58 L980 88 L1100 66 L1210 104 L1340 74 L1460 96 L1600 70 L1600 150 L0 150 Z" fill="#3a1d0e" opacity=".7"/>
+    <path d="M0 128 L160 104 L280 120 L420 94 L560 122 L700 100 L840 126 L1000 98 L1140 124 L1290 106 L1440 128 L1600 108 L1600 150 L0 150 Z" fill="#1a0f0a"/>
+    <g fill="#0a0e13" transform="translate(1430 80)">
+      <rect x="-2" y="0" width="4" height="40"/><path d="M-12 40 L0 6 L12 40 Z" fill="none" stroke="#0a0e13" stroke-width="2.5"/>
+      <rect x="-9" y="-10" width="18" height="11" rx="1"/><path d="M-11 -10 L0 -17 L11 -10 Z"/>
+      <rect x="-5" y="-7" width="10" height="4" fill="#ffb347"/>
+    </g>
+    <path d="M0 150 L0 136 L200 126 L380 140 L560 128 L760 142 L960 130 L1160 144 L1360 132 L1600 142 L1600 150 Z" fill="#0a0e13"/>
+  </svg>
+  <div class="in">
+    <div class="eyebrow">AI lookout · YOLO11s + temporal filter</div>
+    <h2 class="big">Spot the first smoke, ignore the fog.</h2>
+    <p class="lede">Watchtower watches fixed wildfire cameras, flags smoke-like regions, and only raises an alarm when a plume persists in place. Fog, cloud and sun glare are filtered out.</p>
+  </div>
+</div>
 
-      <div data-kind="url">
-        <label for="url">URL</label>
-        <input id="url" type="text" placeholder="rtsp://host/stream or http://…" autocomplete="off">
-      </div>
-      <div data-kind="webcam" hidden>
-        <label for="cam">Webcam index</label>
-        <input id="cam" type="number" min="0" max="99" value="0">
-      </div>
-      <div data-kind="file" hidden>
-        <label for="file">Video file</label>
-        <input id="file" type="file" accept=".mp4,.webm,.avi,.mov,.mkv,.ogg,.ogv">
-        <div class="hint">mp4, webm, avi, mov, mkv, ogg, ogv; max 2 GB</div>
-      </div>
+<div class="wrap">
+  <div class="metrics" aria-label="Measured test-set results">
+    <div class="metric" style="--acc:#60a5fa"><div class="v">0.679</div><div class="k"><span class="ico">🎯</span>Detector mAP@0.5 (unseen cameras)</div></div>
+    <div class="metric" style="--acc:var(--ember)"><div class="v">46.6<small>%</small></div><div class="k"><span class="ico">🔥</span>Fire sequences alarmed (62 / 133)</div></div>
+    <div class="metric" style="--acc:#f2c14e"><div class="v">9.0<small>min</small></div><div class="k"><span class="ico">⏱</span>Median delay after first smoke</div></div>
+    <div class="metric" style="--acc:#4ade80"><div class="v">0.054<small>/cam·h</small></div><div class="k"><span class="ico">🌫</span>False alarms on non-fire footage</div>
+      <div class="bars" aria-label="False alarms per camera-hour: 0.249 without filter, 0.054 with filter">
+        <div><span>no filter</span><i style="width:100%;background:#7f3b3b"></i></div>
+        <div><span>Watchtower</span><i style="width:21.7%;background:#4ade80"></i></div></div></div>
+    <div class="metric" style="--acc:#a78bfa"><div class="v">24.4<small>ms</small></div><div class="k"><span class="ico">⚡</span>Per frame on laptop GPU</div></div>
+  </div>
+  <p class="metrics-note">Held-out test set, run once. Trained for only 30 minutes, so the detection rate is too low for real-world use; haze, dust and night were not tested.</p>
 
-      <label for="interval">Process every (seconds)</label>
-      <input id="interval" type="number" min="0.05" step="0.05" value="1.0">
+  <div class="steps" aria-label="How it works and box colour legend">
+    <div class="step"><span class="swatch" style="border-color:var(--det)"></span>
+      <div><h3><span>1</span>Detect</h3><p>Green box: YOLO11s marks a region that looks like smoke, with its confidence score.</p></div></div>
+    <div class="step"><span class="swatch" style="border-color:var(--track);border-width:3px"></span>
+      <div><h3><span>2</span>Track</h3><p>Orange box: the same region is followed across frames to check it persists and stays in place.</p></div></div>
+    <div class="step"><span class="swatch" style="border-color:var(--alarm);border-width:4px"></span>
+      <div><h3><span>3</span>Alarm</h3><p>Red box: the track passed the persistence, position and size checks. Raises an alert, saves a snapshot, logs the event.</p></div></div>
+  </div>
 
-      <label class="inline" for="tl"><input id="tl" type="checkbox">Timelapse file (HPWREN)</label>
-      <div id="tlBox" hidden>
-        <label for="tlS">Real seconds per frame</label>
-        <input id="tlS" type="number" min="1" step="1" value="60">
-        <div class="hint">Every frame is processed with t = frame × this value, shown at one frame per interval.</div>
-      </div>
+  <div class="layout">
+    <section class="card" aria-labelledby="addH">
+      <h2 id="addH">Add a camera or video</h2>
+      <button type="button" class="demo-btn" data-demo>▶ Load demo clips · fire, fog, glare</button>
+      <div class="hint">Three held-out test videos the model never trained on.</div>
+      <div class="or">or your own</div>
+      <form id="srcForm">
+        <label for="kind">Source type</label>
+        <select id="kind">
+          <option value="file">Video file upload</option>
+          <option value="url">Stream URL (RTSP / HTTP)</option>
+          <option value="webcam">Webcam</option>
+        </select>
 
-      <button class="primary" type="submit">Start</button>
-      <div id="formMsg" aria-live="polite"></div>
-    </form>
-    <div class="legend" aria-label="Box colour legend">
-      <span><i style="border-color:var(--ok)"></i>raw detection + conf</span>
-      <span><i style="border-color:var(--track)"></i>track</span>
-      <span><i style="border-color:var(--alarm)"></i>alarmed track</span>
-    </div>
-  </section>
+        <div data-kind="file">
+          <label for="file">Video file</label>
+          <input id="file" type="file" accept=".mp4,.webm,.avi,.mov,.mkv,.ogg,.ogv">
+          <div class="hint">mp4, webm, avi, mov, mkv, ogg, ogv · max 2 GB</div>
+        </div>
+        <div data-kind="url" hidden>
+          <label for="url">Stream URL</label>
+          <input id="url" type="text" placeholder="rtsp://host/stream or http://…" autocomplete="off">
+        </div>
+        <div data-kind="webcam" hidden>
+          <label for="cam">Webcam index</label>
+          <input id="cam" type="number" min="0" max="99" value="0">
+        </div>
 
-  <section aria-labelledby="streamsH">
-    <h2 id="streamsH">Streams</h2>
-    <div id="grid"><div class="empty">No sources. Add one on the left.</div></div>
-  </section>
+        <label for="interval">Analyse one frame every (seconds)</label>
+        <input id="interval" type="number" min="0.05" step="0.05" value="1.0">
 
-  <section class="log" aria-labelledby="logH">
-    <h2 id="logH">Event log <span id="evCount"></span></h2>
+        <label class="inline" for="tl"><input id="tl" type="checkbox">Timelapse video (e.g. HPWREN, 1 frame = 1 min)</label>
+        <div id="tlBox" hidden>
+          <label for="tlS">Real seconds per frame</label>
+          <input id="tlS" type="number" min="1" step="1" value="60">
+          <div class="hint">Alarm timing uses t = frame × this value; frames play at one per interval.</div>
+        </div>
+
+        <button class="primary" type="submit">Start watching</button>
+        <div id="formMsg" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="streamsH">
+      <h2 id="streamsH">Live views</h2>
+      <div id="grid"><div class="empty">No sources yet. Add a camera or video on the left,<br>or start with the demo.<br>
+        <button type="button" class="demo-btn" data-demo>▶ Load demo clips</button></div></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="logH">
+    <h2 id="logH">Alarm log <span id="evCount" class="count">0</span></h2>
     <div class="tablewrap">
       <table>
-        <caption hidden>Smoke events, newest first</caption>
-        <thead><tr><th scope="col">Time</th><th scope="col">Source</th><th scope="col">Stream t</th>
-          <th scope="col">Conf</th><th scope="col">Box (x1 y1 x2 y2)</th><th scope="col">Track</th><th scope="col">Snapshot</th></tr></thead>
-        <tbody id="evBody"></tbody>
+        <caption hidden>Smoke alarms, newest first</caption>
+        <thead><tr><th scope="col">Time</th><th scope="col">Source</th><th scope="col">Video time</th>
+          <th scope="col">Confidence</th><th scope="col">Box (x1 y1 x2 y2)</th><th scope="col">Track</th><th scope="col">Snapshot</th></tr></thead>
+        <tbody id="evBody"><tr class="noev"><td colspan="7">No alarms yet.</td></tr></tbody>
       </table>
     </div>
   </section>
-</main>
+</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -153,11 +338,12 @@ async function api(path, opts) {
 
 // header: which weights/params are actually loaded
 api('/info').then((i) => {
-  $('weights').textContent = i.weights_label;
+  $('weights').innerHTML = 'model <b>' + esc(i.weights_label.replace(/^weights:\s*/, '')) + '</b>';
   $('weights').classList.toggle('dev', i.weights_dev);
-  $('params').textContent = i.params_label;
+  $('params').innerHTML = 'alarm rules <b>' + esc(i.params_label.replace(/^params:\s*/, '')) + '</b>';
   $('params').classList.toggle('dev', i.params_dev);
   $('params').title = JSON.stringify(i.params);
+  if (i.params && i.params.det_conf != null) detConf = i.params.det_conf;
 }).catch(() => { $('weights').textContent = 'server unreachable'; });
 
 // form
@@ -192,6 +378,35 @@ $('srcForm').addEventListener('submit', async (e) => {
   } catch (err) { msg.className = 'err'; msg.textContent = err.message; }
 });
 
+// label convention "kind|title|expectation"; anything else falls back to the file name
+const KINDS = ['fire', 'fog', 'cloud', 'glare', 'clear'];
+function parseLabel(s) {
+  const p = s.label.split('|');
+  if (p.length >= 2 && KINDS.includes(p[0].trim().toLowerCase()))
+    return { kind: p[0].trim().toLowerCase(), title: p[1].trim(), expect: (p[2] || '').trim() };
+  const name = s.label.split(/[\\/]/).pop();
+  return { kind: s.kind, title: name, expect: '' };
+}
+
+// demo button(s)
+let detConf = 0.3;
+document.querySelectorAll('[data-demo]').forEach((b) => b.addEventListener('click', async () => {
+  b.disabled = true; const old = b.textContent; b.textContent = 'Loading…';
+  try { await api('/demos', { method: 'POST' }); pollSources(); } catch (err) { $('formMsg').className = 'err'; $('formMsg').textContent = err.message; }
+  b.textContent = old; b.disabled = false;
+}));
+
+// confidence sparkline (y: 0..1 conf, x: last 120 frames)
+function drawSpark(el, c) {
+  const H = 46, y = (v) => (H - 2 - v * (H - 4)).toFixed(1);
+  el.querySelector('.thr').textContent = detConf.toFixed(2);
+  const thl = el.querySelector('.thl'); thl.setAttribute('y1', y(detConf)); thl.setAttribute('y2', y(detConf));
+  if (!c.length) return;
+  const pts = c.map((v, i) => `${(i * 120 / Math.max(119, c.length - 1)).toFixed(1)},${y(v)}`);
+  el.querySelector('.line').setAttribute('d', 'M' + pts.join('L'));
+  el.querySelector('.area').setAttribute('d', 'M' + pts.join('L') + `L${pts[pts.length - 1].split(',')[0]},${H}L0,${H}Z`);
+}
+
 // stream grid: one card per source, kept stable so <img> streams don't reconnect
 const cards = new Map();
 async function pollSources() {
@@ -202,13 +417,25 @@ async function pollSources() {
   for (const s of list) {
     let el = cards.get(s.id);
     if (!el) {
-      el = document.createElement('div'); el.className = 'cam';
-      el.innerHTML = `<div class="bar"><span class="name"></span><span class="st"></span>
-        <button type="button">Stop</button></div><img alt="">`;
-      el.querySelector('.name').textContent = s.label;
-      el.querySelector('img').alt = 'Live annotated frames from ' + s.label;
+      const L = parseLabel(s);
+      el = document.createElement('article'); el.className = 'cam ' + L.kind + '-kind';
+      el.innerHTML = `<div class="head"><span class="chip"></span><span class="title"></span>
+          <button type="button">Stop</button></div>
+        <div class="expect" hidden></div>
+        <div class="view"><img alt=""><span class="scan"></span><span class="rec">LIVE</span><span class="flag">WATCHING</span><span class="caught"></span></div>
+        <div class="sparkcap"><span>Top smoke confidence per frame</span><span>alarm threshold <b class="thr"></b></span></div>
+        <svg class="spark" viewBox="0 0 120 46" preserveAspectRatio="none" aria-hidden="true">
+          <line class="thl" x1="0" x2="120" stroke="#ff9a2e" stroke-dasharray="2 2" stroke-width=".6" vector-effect="non-scaling-stroke"/>
+          <path class="area" fill="rgba(255,122,26,.18)"/><path class="line" fill="none" stroke="#ffb347" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+        <div class="stats"><span>Frames <b class="fr">0</b></span><span>Alarms <b class="ev">0</b></span><span class="st mono"></span></div>`;
+      const chip = el.querySelector('.chip');
+      chip.textContent = L.kind === 'fire' ? '🔥 Fire' : L.kind; chip.classList.add(L.kind);
+      el.querySelector('.title').textContent = L.title;
+      el.querySelector('.title').title = L.title;
+      if (L.expect) { const x = el.querySelector('.expect'); x.hidden = false; x.innerHTML = 'Expected: <b>' + esc(L.expect) + '</b>'; }
+      el.querySelector('img').alt = 'Live annotated frames from ' + L.title;
       el.querySelector('img').src = '/stream/' + s.id;
-      el.querySelector('button').setAttribute('aria-label', 'Stop source ' + s.label);
+      el.querySelector('button').setAttribute('aria-label', 'Stop source ' + L.title);
       el.querySelector('button').onclick = async () => {
         try { await api('/sources/' + s.id, { method: 'DELETE' }); } catch {}
         pollSources();
@@ -216,8 +443,16 @@ async function pollSources() {
       grid.appendChild(el); cards.set(s.id, el);
     }
     el.classList.toggle('alarm', s.alarm);
-    el.querySelector('.st').textContent = `${s.status} · ${s.frames} fr · ${s.events} ev`;
+    el.classList.toggle('done-ok', !s.alarm && s.status === 'finished');
+    el.querySelector('.rec').hidden = s.status === 'finished';
+    el.querySelector('.flag').textContent = s.alarm ? 'SMOKE ALARM' : (s.status === 'finished' ? 'FINISHED · NO ALARM ✓' : 'WATCHING');
+    if (s.first_alarm_t != null) el.querySelector('.caught').textContent = '🔥 Smoke caught at ' + fmtT({ t: s.first_alarm_t }) + ' into the video';
+    drawSpark(el, s.conf || []);
+    el.querySelector('.fr').textContent = s.frames;
+    el.querySelector('.ev').textContent = s.events;
+    el.querySelector('.st').textContent = s.status;
   }
+  $('srcCount').textContent = list.length;
   const empty = grid.querySelector('.empty');
   if (empty) empty.hidden = list.length > 0;
 }
@@ -226,7 +461,7 @@ async function pollSources() {
 $('sound').addEventListener('click', () => {
   audio = audio || new (window.AudioContext || window.webkitAudioContext)();
   audio.resume();
-  $('sound').textContent = 'Alert sound on'; $('sound').setAttribute('aria-pressed', 'true');
+  $('sound').textContent = '🔔 Alert sound on'; $('sound').setAttribute('aria-pressed', 'true');
   beep();
 });
 function beep() {
@@ -239,32 +474,47 @@ function beep() {
 }
 $('bannerClose').addEventListener('click', () => $('banner').classList.remove('on'));
 
-function fmtT(ev) { return ev.t > 1e9 ? new Date(ev.t * 1000).toLocaleTimeString() : ev.t.toFixed(0) + ' s'; }
+function fmtT(ev) {
+  if (ev.t > 1e9) return new Date(ev.t * 1000).toLocaleTimeString();
+  const m = Math.floor(ev.t / 60);
+  return m >= 1 ? `${m} min` : ev.t.toFixed(0) + ' s';
+}
+function srcTitle(label) { const p = label.split('|'); return p.length >= 2 ? p[1].trim() : label.split(/[\\/]/).pop(); }
 
 async function pollEvents() {
   let r;
   try { r = await api('/events?since=' + lastSeq); } catch { return; }
   const body = $('evBody');
   if (r.last < lastSeq) { lastSeq = 0; body.innerHTML = ''; return; } // server restarted: refetch next poll
+  if (r.events.length) body.querySelector('.noev')?.remove();
   for (const ev of r.events) {
     const tr = document.createElement('tr');
     if (!firstPoll) tr.className = 'new';
-    tr.innerHTML = `<td>${esc(new Date(ev.wall_time * 1000).toLocaleTimeString())}</td><td>${esc(ev.source)}</td>
-      <td>${esc(fmtT(ev))}</td><td>${ev.conf.toFixed(2)}</td><td>${ev.box.map((v) => v.toFixed(3)).join(' ')}</td>
-      <td>${esc(ev.track_id)}</td><td><a href="${esc(ev.snapshot)}" target="_blank" rel="noopener">jpg</a></td>`;
+    tr.innerHTML = `<td>${esc(new Date(ev.wall_time * 1000).toLocaleTimeString())}</td><td>${esc(srcTitle(ev.source))}</td>
+      <td>${esc(fmtT(ev))}</td><td>${ev.conf.toFixed(2)}</td><td class="mono">${ev.box.map((v) => v.toFixed(3)).join(' ')}</td>
+      <td>${esc(ev.track_id)}</td><td><a href="${esc(ev.snapshot)}" target="_blank" rel="noopener">open jpg</a></td>`;
     body.prepend(tr);
   }
   lastSeq = r.last;
-  $('evCount').textContent = `(${body.children.length})`;
+  $('evCount').textContent = body.querySelectorAll('tr:not(.noev)').length;
   if (r.events.length && !firstPoll) {
     const ev = r.events[r.events.length - 1];
-    $('bannerText').textContent = `SMOKE ALERT: ${ev.source} · conf ${ev.conf.toFixed(2)} · ${fmtT(ev)}`
+    $('bannerText').textContent = `🔥 SMOKE ALARM · ${srcTitle(ev.source)} · confidence ${ev.conf.toFixed(2)} · at ${fmtT(ev)}`
       + (r.events.length > 1 ? ` (+${r.events.length - 1} more)` : '');
     $('bannerSnap').href = ev.snapshot;
     $('banner').classList.add('on');
     beep();
   }
   firstPoll = false;
+}
+
+// decorative embers drifting up from the ridge
+for (let i = 0; i < 18; i++) {
+  const e = document.createElement('span'); e.className = 'ember'; e.setAttribute('aria-hidden', 'true');
+  e.style.left = (5 + Math.random() * 90) + '%'; e.style.bottom = (10 + Math.random() * 40) + 'px';
+  e.style.setProperty('--dx', (Math.random() * 60 - 30) + 'px');
+  e.style.animationDuration = (5 + Math.random() * 6) + 's'; e.style.animationDelay = (-Math.random() * 10) + 's';
+  $('hero').appendChild(e);
 }
 
 pollSources(); pollEvents();
